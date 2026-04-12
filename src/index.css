@@ -1,0 +1,125 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Nunito", ui-sans-serif, system-ui, sans-serif;
+  --color-duo-green: #58cc02;
+  --color-duo-green-dark: #58a700;
+  --color-duo-blue: #1cb0f6;
+  --color-duo-blue-dark: #1899d6;
+  --color-duo-red: #ff4b4b;
+  --color-duo-red-dark: #ea2b2b;
+  --color-duo-gray: #e5e5e5;
+  --color-duo-gray-dark: #afafaf;
+  --color-duo-text: #4b4b4b;
+  --color-duo-bg: #ffffff;
+}
+
+body {
+  font-family: 'Nunito', sans-serif;
+  background-color: var(--color-duo-bg);
+  color: var(--color-duo-text);
+  -webkit-font-smoothing: antialiased;
+  font-size: 0.875rem;
+}
+
+input, textarea, select {
+  font-size: 16px !important;
+}
+
+.h-safe-screen {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.duo-btn {
+  @apply relative rounded-2xl font-bold uppercase tracking-wider text-white transition-transform active:translate-y-1;
+}
+
+.duo-btn-green {
+  @apply bg-duo-green border-b-4 border-duo-green-dark hover:bg-[#61e002];
+}
+.duo-btn-green:active {
+  @apply border-b-0 mt-1;
+}
+
+.duo-btn-blue {
+  @apply bg-duo-blue border-b-4 border-duo-blue-dark hover:bg-[#20bfff];
+}
+.duo-btn-blue:active {
+  @apply border-b-0 mt-1;
+}
+
+.duo-btn-red {
+  @apply bg-duo-red border-b-4 border-duo-red-dark hover:bg-[#ff5e5e];
+}
+.duo-btn-red:active {
+  @apply border-b-0 mt-1;
+}
+
+.duo-btn-gray {
+  @apply bg-duo-gray text-duo-gray-dark border-b-4 border-duo-gray-dark hover:bg-[#f0f0f0];
+}
+.duo-btn-gray:active {
+  @apply border-b-0 mt-1;
+}
+
+.duo-card {
+  @apply bg-white rounded-3xl border-2 border-duo-gray shadow-sm;
+}
+
+.chat-bubble-me {
+  @apply bg-duo-blue text-white rounded-2xl rounded-br-none px-4 py-3 max-w-[85%];
+}
+
+.chat-bubble-them {
+  @apply bg-duo-gray text-duo-text rounded-2xl rounded-bl-none px-4 py-3 max-w-[85%];
+}
+
+/* Target Animation for Health Bars */
+@keyframes target-lock {
+  0% { transform: scale(1); border-color: transparent; box-shadow: 0 0 0 0 rgba(255, 75, 75, 0); }
+  50% { transform: scale(1.04); border-color: #ff4b4b; box-shadow: 0 0 0 15px rgba(255, 75, 75, 0.2); }
+  100% { transform: scale(1.02); border-color: #ff4b4b; box-shadow: 0 0 0 0 rgba(255, 75, 75, 0); }
+}
+
+@keyframes dot-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.animate-dot-bounce {
+  animation: dot-bounce 0.8s infinite ease-in-out;
+}
+
+.target-active {
+  animation: target-lock 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+  @apply border-4 border-duo-red bg-red-50 z-10;
+}
+
+.target-idle {
+  @apply border-4 border-transparent bg-white hover:border-duo-gray hover:bg-gray-50 transition-all duration-200;
+}
+
+/* Inline @Player Pill Styling */
+.player-pill {
+  @apply inline-block px-1.5 py-0.5 text-[1em] font-black bg-cyan-100 text-cyan-700 border border-cyan-300 rounded-md shadow-sm mx-0.5 align-baseline;
+}
+
+/* Markdown Styles */
+.markdown-body {
+  @apply text-sm leading-relaxed;
+}
+.markdown-body h1 { @apply text-xl font-black mb-3 text-duo-text border-b-2 border-duo-gray pb-2 mt-6; color: theme('colors.cyan.600'); }
+.markdown-body p { @apply mb-3; }
+.markdown-body strong { @apply font-bold text-duo-text; }
+.markdown-body em { @apply italic; }
+.markdown-body ul { @apply list-disc pl-5 mb-4 space-y-1; }
+.markdown-body blockquote { @apply border-l-4 border-amber-400 pl-4 italic text-duo-gray-dark my-4 bg-amber-50 py-2 rounded-r-lg; }
+.markdown-body hr { @apply my-6 border-t-2 border-duo-gray; }
+.markdown-body details { @apply bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 text-xs; }
+.markdown-body summary { @apply font-bold text-slate-500 cursor-pointer outline-none; }

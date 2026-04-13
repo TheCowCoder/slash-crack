@@ -107,6 +107,12 @@ const normalizeHistoryEntry = (entry: RoomHistoryEntry | string): RoomHistoryEnt
   };
 };
 
+const getTurnKeyFromAttackKey = (attackKey?: string) => {
+  if (!attackKey) return null;
+  const [turnKey] = attackKey.split(':');
+  return turnKey || null;
+};
+
 function extractThoughtTitle(thought: string): string {
   let titledLine = '';
 
@@ -278,6 +284,7 @@ export default function ArenaScreen({
   const chatEndRef = useRef<HTMLDivElement>(null);
   const myPlayer = room.players[socket.id!];
   const historyEntries = room.history.map((entry) => normalizeHistoryEntry(entry as RoomHistoryEntry | string));
+  const currentTurnKey = String(room.turnId);
   const getAttackKey = (attackerId: string, defenderId?: string | null) => `${room.turnId}:${attackerId}:${defenderId || 'none'}`;
   const toBubbleEntry = (entry: { id: string; name: string; action?: string; targetId?: string | null }): AttackBubbleState => ({
     id: entry.id,
@@ -305,6 +312,20 @@ export default function ArenaScreen({
   const myVisiblePendingAttack = localPendingAttack || pendingAttacks.find((player) => player.id === socket.id) || null;
   const visiblePendingAttacks = (allAliveLocked ? pendingAttacks : myVisiblePendingAttack ? [myVisiblePendingAttack] : [])
     .filter((player) => !player.attackKey || !processedAttackKeys.has(player.attackKey));
+  const historyGroups = historyEntries.reduce((groups, entry) => {
+    const turnKey = getTurnKeyFromAttackKey(entry.bubble?.attackKey);
+    const lastGroup = groups[groups.length - 1];
+
+    if (!lastGroup || lastGroup.turnKey !== turnKey) {
+      groups.push({ turnKey, entries: [entry] });
+      return groups;
+    }
+
+    lastGroup.entries.push(entry);
+    return groups;
+  }, [] as Array<{ turnKey: string | null; entries: RoomHistoryEntry[] }>);
+  const hasCurrentTurnHistory = historyGroups.some((group) => group.turnKey === currentTurnKey);
+  const pendingBubbleList = hasCurrentTurnHistory ? [] : visiblePendingAttacks;
 
   useEffect(() => {
     setLocalPendingAttack(null);
@@ -454,29 +475,56 @@ export default function ArenaScreen({
 
       {/* Battle Log Stream */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
-        {historyEntries.map((entry, i) => {
-          const live =
-            entry.type === 'stream'
-            && streamingEntry?.bubble?.attackKey
-            && entry.bubble?.attackKey === streamingEntry.bubble.attackKey;
-          const segments = live && streamingEntry ? streamingEntry.segments : entry.segments || [];
+        {historyGroups.map((group, groupIndex) => {
+          const bubbleMap = new Map<string, AttackBubbleState>();
+
+          group.entries.forEach((entry) => {
+            if (entry.bubble?.attackKey) {
+              bubbleMap.set(entry.bubble.attackKey, entry.bubble);
+            }
+          });
+
+          if (group.turnKey === currentTurnKey) {
+            pendingAttacks.forEach((bubble) => {
+              if (bubble.attackKey) {
+                bubbleMap.set(bubble.attackKey, bubble);
+              }
+            });
+          }
+
+          const groupBubbles = Array.from(bubbleMap.values()).sort(
+            (left, right) => (left.actionOrder ?? Number.MAX_SAFE_INTEGER) - (right.actionOrder ?? Number.MAX_SAFE_INTEGER)
+          );
 
           return (
-          <React.Fragment key={entry.bubble?.attackKey || `history-${i}`}>
-            {entry.bubble && (
-              <PendingAttackBubbleList entries={[entry.bubble]} />
-            )}
-            <StreamAndResolutionBody segments={segments} isStreaming={entry.type === 'stream'} />
-          </React.Fragment>
-        )})}
-        {historyEntries.length === 0 && visiblePendingAttacks.length === 0 && !streamingEntry && (
+            <div key={`${group.turnKey || 'misc'}-${groupIndex}`} className="space-y-3">
+              {groupBubbles.length > 0 && <PendingAttackBubbleList entries={groupBubbles} />}
+              {group.entries.map((entry, entryIndex) => {
+                const live =
+                  entry.type === 'stream'
+                  && streamingEntry?.bubble?.attackKey
+                  && entry.bubble?.attackKey === streamingEntry.bubble.attackKey;
+                const segments = live && streamingEntry ? streamingEntry.segments : entry.segments || [];
+
+                return (
+                  <StreamAndResolutionBody
+                    key={entry.bubble?.attackKey || `history-${groupIndex}-${entryIndex}`}
+                    segments={segments}
+                    isStreaming={entry.type === 'stream'}
+                  />
+                );
+              })}
+            </div>
+          );
+        })}
+        {historyEntries.length === 0 && pendingBubbleList.length === 0 && !streamingEntry && (
           <div className="h-full flex flex-col items-center justify-center text-duo-gray-dark opacity-50 space-y-3">
             <ShieldAlert className="w-12 h-12" />
             <p className="font-bold">Select a target to inject your prompt.</p>
           </div>
         )}
 
-        {visiblePendingAttacks.length > 0 && <PendingAttackBubbleList entries={visiblePendingAttacks} />}
+        {pendingBubbleList.length > 0 && <PendingAttackBubbleList entries={pendingBubbleList} />}
 
         <div ref={chatEndRef} />
       </div>

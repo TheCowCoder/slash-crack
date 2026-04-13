@@ -27,6 +27,7 @@ export interface PlayerState {
   hp: number;
   isDead: boolean;
   lockedIn: boolean;
+  actionOrder?: number | null;
   isBot?: boolean;
   personaMarkdown?: string;
   defenseHistory?: string;
@@ -50,6 +51,7 @@ export interface AttackBubbleState {
   action?: string;
   targetId?: string | null;
   attackKey?: string;
+  actionOrder?: number | null;
 }
 
 export interface BattleStreamSegment {
@@ -100,25 +102,32 @@ export default function App() {
 
   useEffect(() => {
     localStorage.setItem('slash_bot_model', botModel);
-    socket.emit('updateModels', { botModel, gameModel });
-  }, [botModel, gameModel]);
+  }, [botModel]);
 
   useEffect(() => {
     localStorage.setItem('slash_game_model', gameModel);
   }, [gameModel]);
 
   useEffect(() => {
-    if (authToken) {
+    if (!authToken) return;
+    const syncServerPrefs = () => {
       socket.emit('authenticate', {
         token: authToken,
+        apiKey,
         botModel,
         gameModel,
         personaMarkdown: localStorage.getItem('slash_persona_markdown') || '',
         strictness: Number(localStorage.getItem('slash_strictness') || '50'),
-        temperature: Number(localStorage.getItem('slash_temperature') || '1.6')
+        temperature: Number(localStorage.getItem('slash_temperature') || '1.6'),
       });
-    }
-  }, [authToken, botModel, gameModel]);
+      socket.emit('updateModels', { apiKey, botModel, gameModel });
+    };
+    syncServerPrefs();
+    socket.on('connect', syncServerPrefs);
+    return () => {
+      socket.off('connect', syncServerPrefs);
+    };
+  }, [authToken, apiKey, botModel, gameModel]);
 
   useEffect(() => {
     socket.on('roomState', (state: RoomState) => setRoom(state));
@@ -172,7 +181,7 @@ export default function App() {
         ) : room.phase === 'defense' ? (
           <DefenseScreen room={room} />
         ) : (
-          <ArenaScreen room={room} onLeave={() => setRoom(null)} />
+          <ArenaScreen room={room} gameModel={gameModel} onLeave={() => setRoom(null)} />
         )}
 
         {/* Settings Modal */}

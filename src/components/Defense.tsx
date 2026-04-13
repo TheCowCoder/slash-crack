@@ -9,6 +9,7 @@ export default function DefenseScreen({ room }: { room: RoomState }) {
   const [input, setInput] = useState('');
   const [chat, setChat] = useState<{role: 'user'|'model', text: string}[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [coachRetryCount, setCoachRetryCount] = useState(0);
   const [typingIds, setTypingIds] = useState<string[]>([]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const myPlayer = room.players[socket.id!];
@@ -36,12 +37,18 @@ export default function DefenseScreen({ room }: { room: RoomState }) {
 
     socket.on('coachDone', () => {
       setIsGenerating(false);
+      setCoachRetryCount(0);
       socket.emit('defenseTimerResume');
+    });
+
+    socket.on('coachRetryStatus', ({ count }: { count: number }) => {
+      setCoachRetryCount(count);
     });
 
     socket.on('coachError', ({ message }: { message: string }) => {
       setChat(prev => [...prev, { role: 'model', text: `⚠️ Error: ${message}` }]);
       setIsGenerating(false);
+      setCoachRetryCount(0);
       socket.emit('defenseTimerResume');
     });
 
@@ -49,6 +56,7 @@ export default function DefenseScreen({ room }: { room: RoomState }) {
       socket.off('typingStatus');
       socket.off('coachChunk');
       socket.off('coachDone');
+      socket.off('coachRetryStatus');
       socket.off('coachError');
     };
   }, []);
@@ -64,6 +72,7 @@ export default function DefenseScreen({ room }: { room: RoomState }) {
     if (!input.trim() || isGenerating) return;
     const userMsg = input.trim();
     setInput('');
+    setCoachRetryCount(0);
     socket.emit('typing', { isTyping: false });
     setChat(prev => [...prev, { role: 'user', text: userMsg }]);
     
@@ -195,6 +204,14 @@ export default function DefenseScreen({ room }: { room: RoomState }) {
                 </div>
               </div>
             ))}
+            {coachRetryCount > 0 && (
+              <div className="flex justify-start">
+                <div className="bg-amber-100 border-2 border-amber-300 text-amber-900 rounded-2xl rounded-bl-none px-4 py-3 max-w-[85%] shadow-sm">
+                  <div className="text-[10px] font-black uppercase tracking-widest text-amber-700">Retry</div>
+                  <div className="mt-1 text-sm font-bold">Temporary 503 from the coach model. Retrying attempt {coachRetryCount}...</div>
+                </div>
+              </div>
+            )}
             {isGenerating && chat[chat.length - 1]?.role === 'user' && (
               <div className="flex justify-start">
                 <div className="bg-white border-2 border-duo-gray text-duo-text rounded-2xl rounded-bl-none px-4 py-3 max-w-[85%] flex items-center gap-2">

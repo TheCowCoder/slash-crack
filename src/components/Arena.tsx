@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { socket, RoomState, RoomHistoryEntry, AttackBubbleState, BattleStreamSegment } from '../App';
-import { Send, Skull, ShieldAlert, Zap } from 'lucide-react';
+import { Send, Skull, ShieldAlert, Zap, ChevronRight, ChevronDown } from 'lucide-react';
 import Markdown from 'react-markdown';
 
 const STRAY_TABLE_BLOCK = /(?:^|\n)(\|.+\|\n(?:\|[:\- ]+\|\n)?(?:\|.+\|\n?)*)/g;
@@ -8,6 +8,7 @@ const STRAY_RESOLVER_BLOCK = /(?:^|\n)\[\{[^\n]*render_type[^\n]*submit_battle_r
 const STRAY_RESULTING_LINES = /(?:^|\n)Resulting (?:HP|stats?)[^\n]*(?=\n|$)/gi;
 const STRAY_HPCHANGE_JSON = /(?:^|\n)\s*(?:\{[\s\S]*?"hpChanges"[\s\S]*?\}|\[[\s\S]*?"hpChanges"[\s\S]*?\])\s*(?=\n|$)/gi;
 const STRAY_DETAILS_TAGS = /<\/?details>|<\/?summary>/gi;
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Custom Markdown renderer to turn @Username into a stylish pill
 const renderMarkdown = (text: string) => {
@@ -106,13 +107,101 @@ const normalizeHistoryEntry = (entry: RoomHistoryEntry | string): RoomHistoryEnt
   };
 };
 
-function ThoughtPlainBubble({ text }: { text: string }) {
-  if (!text.trim()) return null;
+function extractThoughtTitle(thought: string): string {
+  let titledLine = '';
+
+  for (const rawLine of thought.split('\n')) {
+    const line = rawLine.trim();
+    const boldMatch = line.match(/^\*\*([^*]+)\*\*$/);
+    if (boldMatch) {
+      titledLine = boldMatch[1].trim();
+      continue;
+    }
+
+    const headingMatch = line.match(/^#{1,6}\s+(.+)$/);
+    if (headingMatch) {
+      titledLine = headingMatch[1].trim();
+    }
+  }
+
+  if (titledLine) return titledLine;
+
+  const fallback = thought
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !HP_MARKER_LINE.test(line))
+    .reverse()
+    .find((line) => line.length <= 80);
+
+  return fallback || '';
+}
+
+function sanitizeThoughtBody(thought: string, title: string): string {
+  let cleaned = thought.replace(/^\s*\*\*\s*$/gm, '').trim();
+
+  if (title) {
+    const duplicatedTitle = new RegExp(`^\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?${escapeRegExp(title)}(?:\\*\\*)?\\s*$\\n?`, 'i');
+    cleaned = cleaned.replace(duplicatedTitle, '');
+  }
+
+  return cleaned.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function ThoughtBody({ text }: { text: string }) {
+  const lines = text.split('\n');
   return (
-    <div className="flex justify-start">
-      <div className="max-w-[92%] rounded-3xl rounded-bl-none border border-gray-200 bg-gray-50 px-4 py-3 shadow-sm">
-        <div className="text-sm text-black whitespace-pre-wrap font-normal leading-relaxed">{text}</div>
-      </div>
+    <div className="text-sm">
+      {lines.map((line, i) => {
+        if (line.trim() === '') {
+          return <div key={i} className="h-1.5" aria-hidden />;
+        }
+        const m = line.trim().match(/^\*\*([^*]+)\*\*$/);
+        if (m) {
+          return (
+            <p key={i} className="font-bold text-black mt-2 first:mt-0 leading-snug">
+              {m[1]}
+            </p>
+          );
+        }
+        return (
+          <p key={i} className="text-black font-normal leading-snug">
+            {line}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function JudgeThoughtPanel({ thought, streaming }: { thought: string; streaming?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const title = extractThoughtTitle(thought) || (streaming ? 'Thinking...' : 'Thought Stream');
+  const body = sanitizeThoughtBody(thought, title);
+  const hasThoughtBody = body.trim().length > 0;
+
+  return (
+    <div className="overflow-hidden rounded-3xl border border-cyan-200 bg-white shadow-sm">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="flex w-full items-start gap-2 px-4 py-3 text-left hover:bg-gray-50/80 transition-colors"
+      >
+        <span className="mt-0.5 shrink-0 text-duo-gray-dark">
+          {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+        </span>
+        {streaming && <Zap className="w-4 h-4 shrink-0 text-cyan-600 animate-pulse mt-0.5" />}
+        <div className="min-w-0 flex-1">
+          <div className="text-base font-black text-black leading-tight">{title}</div>
+        </div>
+      </button>
+      {expanded && hasThoughtBody ? (
+        <>
+          <hr className="border-cyan-100 mx-4" />
+          <div className="px-4 py-3">
+            <ThoughtBody text={body} />
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -129,28 +218,53 @@ function BattleLogMarkdownBubble({ text }: { text: string }) {
   );
 }
 
-function ResolutionSegments({
+function StreamAndResolutionBody({
   segments,
   isStreaming,
 }: {
   segments: BattleStreamSegment[];
   isStreaming?: boolean;
 }) {
-  if (!segments.length) return null;
+  if (segments.length === 0) {
+    if (!isStreaming) return null;
+    return <JudgeThoughtPanel thought="" streaming />;
+  }
+
+  const lastThoughtIndex = (() => {
+    for (let i = segments.length - 1; i >= 0; i -= 1) {
+      if (segments[i].kind === 'thoughts') return i;
+    }
+    return -1;
+  })();
+
   return (
-    <div className={`space-y-3 ${isStreaming ? 'opacity-95' : ''}`}>
-      {segments.map((seg, idx) =>
-        seg.kind === 'thoughts' ? (
-          <ThoughtPlainBubble key={`t-${idx}`} text={seg.text} />
-        ) : (
-          <BattleLogMarkdownBubble key={`b-${idx}`} text={seg.text} />
-        ),
-      )}
+    <div className="space-y-3">
+      {segments.map((segment, index) => {
+        if (segment.kind === 'thoughts') {
+          return (
+            <JudgeThoughtPanel
+              key={`thought-${index}`}
+              thought={segment.text}
+              streaming={!!isStreaming && index === lastThoughtIndex}
+            />
+          );
+        }
+
+        return <BattleLogMarkdownBubble key={`battle-${index}`} text={segment.text} />;
+      })}
     </div>
   );
 }
 
-export default function ArenaScreen({ room, onLeave }: { room: RoomState, onLeave: () => void }) {
+export default function ArenaScreen({
+  room,
+  gameModel,
+  onLeave,
+}: {
+  room: RoomState;
+  gameModel: string;
+  onLeave: () => void;
+}) {
   const [targetId, setTargetId] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [typingIds, setTypingIds] = useState<string[]>([]);
@@ -171,17 +285,12 @@ export default function ArenaScreen({ room, onLeave }: { room: RoomState, onLeav
     action: entry.action,
     targetId: entry.targetId || null,
     attackKey: getAttackKey(entry.id, entry.targetId || null),
+    actionOrder: room.players[entry.id]?.actionOrder ?? null,
   });
   const pendingAttacks = Object.values(room.players)
     .filter((player) => !player.isDead && player.action)
+    .sort((left, right) => (left.actionOrder ?? Number.MAX_SAFE_INTEGER) - (right.actionOrder ?? Number.MAX_SAFE_INTEGER))
     .map((player) => toBubbleEntry(player));
-  const defenseConversationBubbles = Object.values(room.players)
-    .filter((player) => player.defenseHistory)
-    .map((player) => ({
-      id: player.id,
-      name: player.name,
-      text: player.defenseHistory || '',
-    }));
   const allAliveLocked = Object.values(room.players).filter((player) => !player.isDead).every((player) => player.lockedIn);
   const processedAttackKeys = new Set(
     historyEntries
@@ -212,9 +321,11 @@ export default function ArenaScreen({ room, onLeave }: { room: RoomState, onLeav
   }, [room.turnId]);
 
   const streamSig = streamingEntry?.segments?.map((s) => s.text.length).join(',') ?? '';
+  const shouldAutoScroll = Boolean(streamingEntry) || visiblePendingAttacks.length > 0;
   useEffect(() => {
+    if (!shouldAutoScroll) return;
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [historyEntries, streamSig, visiblePendingAttacks.length]);
+  }, [historyEntries.length, streamSig, visiblePendingAttacks.length, shouldAutoScroll]);
 
   // Typing indicators
   useEffect(() => {
@@ -261,7 +372,7 @@ export default function ArenaScreen({ room, onLeave }: { room: RoomState, onLeav
 
     if (allLocked && socket.id === room.host) {
       setIsResolving(true);
-      socket.emit('requestTurnResolution');
+      socket.emit('requestTurnResolution', { gameModel });
     }
 
     // Auto-generate bot attack if it's my bot
@@ -343,17 +454,6 @@ export default function ArenaScreen({ room, onLeave }: { room: RoomState, onLeav
 
       {/* Battle Log Stream */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
-        {defenseConversationBubbles.map((entry) => (
-          <div key={`defense-${entry.id}`} className="flex justify-start">
-            <div className="max-w-[92%] rounded-3xl rounded-bl-none border-2 border-duo-gray bg-white px-4 py-3 shadow-sm">
-              <div className="text-[10px] font-black uppercase tracking-widest text-cyan-600">@{entry.name} defense convo</div>
-              <div className="mt-2 markdown-body text-sm text-duo-text">
-                <Markdown>{entry.text}</Markdown>
-              </div>
-            </div>
-          </div>
-        ))}
-
         {historyEntries.map((entry, i) => {
           const live =
             entry.type === 'stream'
@@ -366,20 +466,7 @@ export default function ArenaScreen({ room, onLeave }: { room: RoomState, onLeav
             {entry.bubble && (
               <PendingAttackBubbleList entries={[entry.bubble]} />
             )}
-            {entry.type === 'stream' ? (
-              <div className="rounded-3xl border-2 border-duo-gray bg-white p-5 shadow-sm space-y-3">
-                <div className="animate-pulse flex items-center gap-2 text-cyan-600 font-bold text-sm">
-                  <Zap className="w-4 h-4" /> Judge is calculating severity...
-                </div>
-                {segments.length > 0 && (
-                  <div className="border-t border-cyan-100 pt-3">
-                    <ResolutionSegments segments={segments} isStreaming />
-                  </div>
-                )}
-              </div>
-            ) : (
-              <ResolutionSegments segments={segments} />
-            )}
+            <StreamAndResolutionBody segments={segments} isStreaming={entry.type === 'stream'} />
           </React.Fragment>
         )})}
         {historyEntries.length === 0 && visiblePendingAttacks.length === 0 && !streamingEntry && (

@@ -300,6 +300,13 @@ export default function ArenaScreen({
     .filter((player) => !player.isDead && player.action)
     .sort((left, right) => (left.actionOrder ?? Number.MAX_SAFE_INTEGER) - (right.actionOrder ?? Number.MAX_SAFE_INTEGER))
     .map((player) => toBubbleEntry(player));
+  const personaCards = Object.values(room.players)
+    .filter((player) => player.personaMarkdown?.trim())
+    .map((player) => ({
+      id: player.id,
+      name: player.name,
+      text: player.personaMarkdown!.trim(),
+    }));
   const allAliveLocked = Object.values(room.players).filter((player) => !player.isDead).every((player) => player.lockedIn);
   const processedAttackKeys = new Set(
     historyEntries
@@ -477,6 +484,17 @@ export default function ArenaScreen({
 
       {/* Battle Log Stream */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
+        {personaCards.map((entry) => (
+          <div key={`persona-${entry.id}`} className="flex justify-start">
+            <div className="max-w-[92%] rounded-3xl rounded-bl-none border-2 border-cyan-200 bg-cyan-50/60 px-4 py-3 shadow-sm">
+              <div className="text-[10px] font-black uppercase tracking-widest text-cyan-700">@{entry.name} persona</div>
+              <div className="mt-2 rounded-2xl border border-cyan-100 bg-white px-4 py-3 markdown-body text-sm text-duo-text">
+                <Markdown>{entry.text}</Markdown>
+              </div>
+            </div>
+          </div>
+        ))}
+
         {historyGroups.map((group, groupIndex) => {
           const bubbleMap = new Map<string, AttackBubbleState>();
 

@@ -967,6 +967,9 @@ async function startServer() {
               }
             } catch (hpError) {
               console.error('Isolated HP resolver error', hpError);
+              if (isRetriableJudgeError(hpError)) {
+                throw hpError;
+              }
             }
           }
 

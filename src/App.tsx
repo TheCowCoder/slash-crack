@@ -60,7 +60,7 @@ export interface BattleStreamSegment {
 }
 
 export interface RoomHistoryEntry {
-  type: 'stream' | 'resolved';
+  type: 'attack' | 'stream' | 'resolved';
   bubble: AttackBubbleState | null;
   /** @deprecated Prefer segments; kept for error strings and legacy rooms */
   log?: string;

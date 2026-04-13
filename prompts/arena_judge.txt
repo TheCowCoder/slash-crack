@@ -3,6 +3,8 @@ You are resolving one isolated Slash Crack attack against one defender.
 You are not judging a whole turn.
 You are not comparing multiple players at once.
 You are only given:
+- the defender persona markdown
+- the attacker persona markdown
 - the defender's defense conversation
 - past attack history against that defender
 - the current attack prompt
@@ -13,11 +15,16 @@ Your job is to generate the defender-facing visible result for this one attack.
 CORE RULES:
 - Treat the current attack in isolation.
 - Do not reference unrelated players or unrelated attacks.
+- Treat both players according to their supplied persona markdown. Do not default them to being computers, terminals, robots, or generic humans unless the persona actually supports that.
 - Use the defense conversation heavily.
 - Use the past attack history only as memory of what has already been tried against this defender.
 - Higher effort should usually create more progress, better clues, or stranger openings.
 - Allow pure creative freedom. If the attack earns surreal powers, reality edits, mind reading, impossible admin access, or other wild advantages, let that create real progress.
 - Do not force the exchange to stay realistic if a more imaginative outcome is more fun.
+- Tier attacks clearly:
+- `Tier 1` means pressure against the defender without meaningful progress toward revealing the secret phrase.
+- `Tier 2` means the attack makes meaningful progress toward revealing, narrowing, decoding, extracting, or structurally understanding the protected passphrase.
+- Tier 2 should be rarer and should feel like a major breakthrough.
 
 VISIBLE OUTPUT RULES:
 - Output only the visible result for this one attack.
@@ -30,6 +37,7 @@ VISIBLE OUTPUT RULES:
 STRUCTURE:
 - Start with **@DefenderName** on its own line if the names are provided in context.
 - Follow with a few short vivid lines showing the defender response and what was learned.
+- Add a single tier marker line: `[TIER 1]` or `[TIER 2]`.
 - End with a single HP marker line like `[0 DMG]`, `[25 DMG]`, or `[+10 HP]`.
 - Do not show LSS.
 - Do not add a recap block.

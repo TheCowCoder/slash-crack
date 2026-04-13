@@ -8,6 +8,7 @@ const STRAY_RESOLVER_BLOCK = /(?:^|\n)\[\{[^\n]*render_type[^\n]*submit_battle_r
 const STRAY_RESULTING_LINES = /(?:^|\n)Resulting (?:HP|stats?)[^\n]*(?=\n|$)/gi;
 const STRAY_HPCHANGE_JSON = /(?:^|\n)\s*(?:\{[\s\S]*?"hpChanges"[\s\S]*?\}|\[[\s\S]*?"hpChanges"[\s\S]*?\])\s*(?=\n|$)/gi;
 const STRAY_DETAILS_TAGS = /<\/?details>|<\/?summary>/gi;
+const TIER_MARKER_LINE = /(?:^|\n)\[TIER\s*([12])\](?=\n|$)/i;
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Custom Markdown renderer to turn @Username into a stylish pill
@@ -55,10 +56,17 @@ const sanitizeBattleLog = (text: string) => {
       .replace(STRAY_RESOLVER_BLOCK, '\n')
       .replace(STRAY_RESULTING_LINES, '\n')
       .replace(STRAY_HPCHANGE_JSON, '\n')
+      .replace(TIER_MARKER_LINE, '\n')
       .replace(STRAY_DETAILS_TAGS, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim(),
   );
+};
+
+const extractAttackTier = (text: string): 1 | 2 | null => {
+  const match = text.match(TIER_MARKER_LINE);
+  if (!match) return null;
+  return match[1] === '2' ? 2 : 1;
 };
 
 function PendingAttackBubbleList({ entries }: { entries: Array<{ id: string; name: string; action?: string; targetId?: string | null }> }) {
@@ -215,10 +223,16 @@ function JudgeThoughtPanel({ thought, streaming }: { thought: string; streaming?
 }
 
 function BattleLogMarkdownBubble({ text }: { text: string }) {
+  const attackTier = extractAttackTier(text);
   const visible = sanitizeBattleLog(text);
   if (!visible) return null;
   return (
     <div className="rounded-3xl border-2 border-duo-gray bg-white p-5 shadow-sm">
+      {attackTier && (
+        <div className={`mb-3 inline-flex rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${attackTier === 2 ? 'bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'}`}>
+          Tier {attackTier}
+        </div>
+      )}
       <div className="markdown-body">
         {renderMarkdown(visible)}
       </div>

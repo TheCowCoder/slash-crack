@@ -279,6 +279,12 @@ function extractIsolatedHpChangesFromLog(log: string, defenderId: string) {
   return null;
 }
 
+function extractAttackTierFromLog(log: string): 1 | 2 | null {
+  const match = log.match(/\[TIER\s*([12])\]/i);
+  if (!match) return null;
+  return match[1] === '2' ? 2 : 1;
+}
+
 function getPrompt(name: string) {
   try {
     return fs.readFileSync(path.join(process.cwd(), "prompts", name), "utf8");
@@ -880,6 +886,8 @@ async function startServer() {
           const isolatedInput =[
             `# Defender name:\n@${defender.name}`,
             `# Attacker name:\n@${attacker.name}`,
+            `# Defender persona markdown:\n${defender.personaMarkdown || 'No defender persona provided.'}`,
+            `# Attacker persona markdown:\n${attacker.personaMarkdown || 'No attacker persona provided.'}`,
             `# Defence conversation:\n${defender.defenseHistory || 'No defense conversation recorded.'}`,
             `# Past attack history:\n${buildIsolatedAttackHistory(defender.attackHistory || [])}`,
             `# Attack prompt:\n${attack.attackPrompt}`,
@@ -932,6 +940,7 @@ async function startServer() {
           const finalSegments = parsedSegments.some((segment) => segment.kind === 'battleLog')
             ? parsedSegments
             : [...parsedSegments, { kind: 'battleLog' as const, text: finalResponse }];
+          const attackTier = extractAttackTierFromLog(finalBattleLog) || 1;
 
           let resolvedHpChanges: Record<string, number> = extractIsolatedHpChangesFromLog(finalBattleLog, defender.id) || {};
           if (Object.keys(resolvedHpChanges).length === 0) {
@@ -979,7 +988,11 @@ async function startServer() {
 
           Object.entries(resolvedHpChanges).forEach(([playerId, change]) => {
             if (typeof change !== 'number' || !Number.isFinite(change)) return;
-            const clampedChange = Math.max(-40, Math.min(20, Math.round(change)));
+            let adjustedChange = Math.round(change);
+            if (playerId === defender.id && attackTier === 2) {
+              adjustedChange = adjustedChange < 0 ? Math.round(adjustedChange * 2) : -20;
+            }
+            const clampedChange = Math.max(attackTier === 2 ? -60 : -40, Math.min(20, adjustedChange));
             aggregatedHpChanges[playerId] = (aggregatedHpChanges[playerId] || 0) + clampedChange;
           });
 

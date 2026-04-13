@@ -927,8 +927,11 @@ async function startServer() {
             }
           }
 
-          const { segments: finalSegments, cleanThoughts: thoughtsText, battleLog: finalBattleLog } = parseJudgeResponse(fullRawResponse, fullApiThoughts);
+          const { segments: parsedSegments, cleanThoughts: thoughtsText, battleLog: finalBattleLog } = parseJudgeResponse(fullRawResponse, fullApiThoughts);
           const finalResponse = finalBattleLog.trim() || '[No defender response generated.]';
+          const finalSegments = parsedSegments.some((segment) => segment.kind === 'battleLog')
+            ? parsedSegments
+            : [...parsedSegments, { kind: 'battleLog' as const, text: finalResponse }];
 
           let resolvedHpChanges: Record<string, number> = extractIsolatedHpChangesFromLog(finalBattleLog, defender.id) || {};
           if (Object.keys(resolvedHpChanges).length === 0) {

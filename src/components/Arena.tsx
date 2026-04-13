@@ -94,7 +94,9 @@ const normalizeHistoryEntry = (entry: RoomHistoryEntry | string): RoomHistoryEnt
 
   const segments: BattleStreamSegment[] =
     entry.segments && entry.segments.length > 0
-      ? entry.segments
+      ? (entry.segments.some((segment) => segment.kind === 'battleLog') || !entry.log
+          ? entry.segments
+          : [...entry.segments, { kind: 'battleLog', text: entry.log }])
       : entry.log
         ? [{ kind: 'battleLog', text: entry.log }]
         : [];
